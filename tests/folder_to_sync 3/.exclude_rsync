@@ -1,0 +1,12 @@
+# Exclude file or folder named file 1 at root
+- /file 1
+
+# Exclude subfolder at root
+- /subfolder 3-2/
+
+# Exception exclusion (inclusion) for "file 3" contained in some subfolder 3-3 !!INCLUSIONS ALLWAYS BEFORE EXCLUSIONS!!
++ subfolder 3-3/file 3
+
+# Exclude all files named "file 3"
+- file 3
+
