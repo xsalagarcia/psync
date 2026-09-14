@@ -7,7 +7,9 @@ authors = [
     { name = "xevi", email = "xsalagarcia@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "ttkbootstrap>=2.2.3",
+]
 
 [project.scripts]
 psync = "psync:main"
