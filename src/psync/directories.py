@@ -7,7 +7,8 @@ from psync.config import config
 
 
 def get_directories() -> list[Path]:
-    return [Path(path) for path in config.directories_file_path.read_text(encoding="utf-8").splitlines()]
+    return [Path(path) for path in config.directories_file_path.read_text(encoding="utf-8").splitlines()
+            if not (path.strip().startswith("#") or path.strip() == "")]
 
 def set_directories(directories: list[Path]) -> None:
     #config.directories_file_path.write_text((str(directories)), encoding="utf-8")
