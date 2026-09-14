@@ -4,58 +4,69 @@ from typing import Iterable
 from psync.config import config
 
 
-async def sync_several(sources: Iterable[Path], dst: Path, max_concurrent_jobs=3) -> None:
-    semaphore = asyncio.Semaphore(max_concurrent_jobs)
+async def run_rsync(src: Path, dst: Path, semaphore: asyncio.Semaphore, queue: asyncio.Queue, verbose: bool = True,
+                    compress: bool = False, show_progress: bool = True, messages_prefix: str = "") -> None:
+    async with semaphore:
+        cmd = ["rsync",
+               "-a",
+               "--delete",
+               "--delete-excluded",  # --delete-excluded, if a file was sync but after was excluded will be deleted.
+               f"--filter=dir-merge ./{config.exclude_file_pattern}"]
 
-    async def run_rsync(src: Path, dst: Path, verbose: bool = True,
-                        compress: bool = False, show_progress: bool = True) -> None:
-        async with semaphore:
-            cmd = ["rsync",
-                   "-a",
-                   "--delete",
-                   "--delete-excluded",  # --delete-excluded, if a file was sync but after was excluded will be deleted.
-                   f"--filter=dir-merge ./{config.exclude_file_pattern}"]
+        if verbose:
+            cmd.append("--verbose")
 
-            if verbose:
-                cmd.append("--verbose")
+        if compress:
+            cmd.append("--compress")
 
-            if compress:
-                cmd.append("--compress")
+        cmd.append(str(src.resolve()))
+        cmd.append(str(dst.resolve()))
 
-            cmd.append(str(src.resolve()))
-            cmd.append(str(dst.resolve()))
+        process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE,
+                                                       stderr=asyncio.subprocess.STDOUT)
 
-            process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        if show_progress:
+            while True:
+                line = await process.stdout.readline()
+                if not line:
+                    break
+                await queue.put(f"{messages_prefix}{line.decode().strip()}")
 
-            if show_progress:
-                while True:
-                    line = await process.stdout.readline()
-                    if not line:
-                        break
-                    print(f"[{src.name}]: {line.decode().strip()}")
-
-                await process.wait()
-                if process.returncode == 0:
-                    print(f"[Sync {src.resolve()}] Finished successfully.")
-                else:
-                    print(f"[Sync {src.resolve()}] Failed with return code {process.returncode}")
-
-
+            await process.wait()
+            if process.returncode == 0:
+                await queue.put(f"{messages_prefix}Sync finished successfully.")
             else:
-                stdout, stderr = await process.communicate()
+                await queue.put(f"{messages_prefix}Sync failed with return code {process.returncode}")
 
-                if process.returncode == 0:
-                    print(f"**SUCCESSFUL SYNC [{src.absolute()} -> {dst.absolute()}]**")
-                else:
-                    print(f"**FAILURE [{src.absolute()} -> {dst.absolute()}]**")
-                    print(f"Code {process.returncode}: {stderr.decode()}")
 
+        else:
+            stdout, stderr = await process.communicate()
+
+            if process.returncode == 0:
+                await queue.put(f"{messages_prefix}SUCCESSFUL SYNC [{src.absolute()} -> {dst.absolute()}]**")
+            else:
+                await queue.put(f"{messages_prefix}FAILURE [{src.absolute()} -> {dst.absolute()}]**")
+                await queue.put(f"{messages_prefix}Code {process.returncode}: {stderr.decode()}")
+
+        await queue.put(None)
+
+
+async def sync_several(sources: Iterable[Path], dst: Path, queue: asyncio.Queue, max_concurrent_jobs=3) -> None:
+    """
+    Run several synchronizations asynchronously. **Use a unique queue for messages.**
+    :param sources: Several sources.
+    :param dst: One destination.
+    :param queue: Queue where the messages will be sent.
+    :param max_concurrent_jobs: Maximum number of concurrent jobs.
+    :return:
+    """
+    semaphore = asyncio.Semaphore(max_concurrent_jobs)
 
     async with asyncio.TaskGroup() as task_group:
         task_list: list[asyncio.Task] = [task_group.create_task(run_rsync(src=src,
-                                                                          dst=dst))
+                                                                          dst=dst,
+                                                                          semaphore=semaphore,
+                                                                          queue=queue,
+                                                                          messages_prefix=f"[{src.name}]: "))
                                          for src in sources]
 
-
-def sync_several_with_asyncio(sources: Iterable[Path], dst: Path, max_concurrent_jobs=3) -> None:
-    asyncio.run(sync_several(sources, dst, max_concurrent_jobs))
