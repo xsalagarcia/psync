@@ -1,7 +1,11 @@
 import asyncio
 import threading
+from typing import Coroutine
 
 import ttkbootstrap as ttk
+
+from psync.ttkbs_gui.components.destinations import DestinationsFrame
+
 
 class TtkAsyncApp(ttk.App):
     """
@@ -30,6 +34,20 @@ class TtkAsyncApp(ttk.App):
         # Register the window close handler
         self.on_close(callback=self.on_close_)
 
+
+        # Components
+
+        DestinationsFrame(master=self,).pack(side="top", fill="x")
+
+    def run_coroutine(self, coro: Coroutine) -> asyncio.Future:
+        """
+        Run a coroutine in a separate dedicated thread.
+        :param coro:
+        :return:
+        """
+        #self.async_loop.call_soon_threadsafe(self.async_loop.create_task(coro))
+        return asyncio.run_coroutine_threadsafe(coro, self.async_loop)
+
     def _async_worker_target(self) -> None:
         """
         Worker target for asynchronous tasks. Set self.async_loop as the own event loop for the deamon worker thread.
@@ -49,7 +67,7 @@ class TtkAsyncApp(ttk.App):
 
         async def _shutdown():
             """
-            Await all runnig tasks to complete.
+            Await all running tasks to complete.
             :return:
             """
             async_tasks = [t for t in asyncio.all_tasks(self.async_loop) if t is not asyncio.current_task(self.async_loop)]
@@ -65,7 +83,8 @@ class TtkAsyncApp(ttk.App):
             self.async_loop.call_soon_threadsafe(self.async_loop.stop)
 
         self.daemon_for_async_tasks.join(timeout=5)
-        self.destroy()
+        # self.destroy() <- Do not call destroy, instead, return True
+        return True
 
 def main():
     app = TtkAsyncApp(theme="bootstrap-dark")

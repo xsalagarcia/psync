@@ -24,31 +24,44 @@ async def run_rsync(src: Path, dst: Path, semaphore: asyncio.Semaphore, queue: a
 
         process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE,
                                                        stderr=asyncio.subprocess.STDOUT)
+        try:
+            if show_progress:
+                while True:
+                    line = await process.stdout.readline()
+                    if not line:
+                        break
+                    await queue.put(f"{messages_prefix}{line.decode().strip()}")
 
-        if show_progress:
-            while True:
-                line = await process.stdout.readline()
-                if not line:
-                    break
-                await queue.put(f"{messages_prefix}{line.decode().strip()}")
+                await process.wait()
+                if process.returncode == 0:
+                    await queue.put(f"{messages_prefix}Sync finished successfully.")
+                else:
+                    await queue.put(f"{messages_prefix}Sync failed with return code {process.returncode}")
 
-            await process.wait()
-            if process.returncode == 0:
-                await queue.put(f"{messages_prefix}Sync finished successfully.")
+
             else:
-                await queue.put(f"{messages_prefix}Sync failed with return code {process.returncode}")
+                # Await until process terminate.
+                stdout, stderr = await process.communicate()  # https://docs.python.org/3/library/asyncio-subprocess.html#asyncio.subprocess.Process.communicate
 
+                if process.returncode == 0:
+                    await queue.put(f"{messages_prefix}SUCCESSFUL SYNC [{src.absolute()} -> {dst.absolute()}]**")
+                else:
+                    await queue.put(f"{messages_prefix}FAILURE [{src.absolute()} -> {dst.absolute()}]**")
+                    await queue.put(f"{messages_prefix}Code {process.returncode}: {stderr.decode()}")
 
-        else:
-            stdout, stderr = await process.communicate()
-
-            if process.returncode == 0:
-                await queue.put(f"{messages_prefix}SUCCESSFUL SYNC [{src.absolute()} -> {dst.absolute()}]**")
-            else:
-                await queue.put(f"{messages_prefix}FAILURE [{src.absolute()} -> {dst.absolute()}]**")
-                await queue.put(f"{messages_prefix}Code {process.returncode}: {stderr.decode()}")
-
-        await queue.put(None)
+            await queue.put(None)
+        except asyncio.CancelledError:
+            await queue.put(f"{messages_prefix}Trying to terminate rsync process...")
+            process.terminate()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=5)
+                await queue.put(f"{messages_prefix}Rsync process terminated successfully.")
+                print(f"{messages_prefix}Rsync process terminated successfully.")
+            except asyncio.TimeoutError:
+                process.kill()
+                await queue.put(f"{messages_prefix}Rsync process could not be terminated and was killed!")
+                print(f"{messages_prefix}Rsync process could not be terminated and was killed!")
+            raise
 
 
 async def sync_several(sources: Iterable[Path], dst: Path, queue: asyncio.Queue, max_concurrent_jobs=3) -> None:
