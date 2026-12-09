@@ -16,6 +16,7 @@ so, the possible content is specified here `https://download.samba.org/pub/rsync
 
 2 scripts are available (`pyproject.toml`):
 - `psync`: A script that syncs all in `$HOME/.psync/directories` with `$HOME/.psync/default_destination`
+  - use --set-dest="/some/dest/path" for setting/change default destination.
 - `psync_tk`: A simple ttkbootstrap gui interface. A table is shown, firstly based in `$HOME/.psync/directories`.
 But more directories can be added to the table, or deleted with secondary mouse button. Select directories on the table for sync.
 A dialog for choosing a directory will be shown when sync selected is clicked, located at `$HOME/.psync/default_destination`.

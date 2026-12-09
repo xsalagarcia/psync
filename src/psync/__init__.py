@@ -1,15 +1,20 @@
+import argparse
 import asyncio
+from pathlib import Path
 from typing import Optional, NamedTuple
 
 from psync import rsync_calls, directories
 
 
 class ScriptArgs(NamedTuple):
-    pass
+    set_dest: Optional[Path] = None
 
 
 def parse_args(args: Optional[list[str]] = None) -> ScriptArgs:
-    return ScriptArgs()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--set-dest", dest="set_dest", type=Path)
+    parsed = parser.parse_args(args)
+    return ScriptArgs(set_dest=parsed.set_dest)
 
 async def cli_printer(queue: asyncio.Queue) -> None:
     while True:
@@ -25,6 +30,12 @@ async def cli_printer(queue: asyncio.Queue) -> None:
 
 async def async_main():
     args = parse_args()
+
+    if args.set_dest is not None:
+        if args.set_dest.is_dir():
+            directories.set_default_destination(destination=args.set_dest)
+        else:
+            print("Invalid destination path")
 
     queue = asyncio.Queue()
 
